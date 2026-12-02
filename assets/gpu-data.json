@@ -1,6 +1,6 @@
 {
   "user": "ZacharySF",
-  "generatedAt": "2026-11-30",
+  "generatedAt": "2026-12-02",
   "repos": [
     {
       "title": "cleanroom",
@@ -100,10 +100,10 @@
       "repos": [
         "ZacharySF/kitty"
       ],
-      "contributions": 859,
+      "contributions": 898,
       "breakdown": {
-        "commits": 716,
-        "pullRequests": 143,
+        "commits": 744,
+        "pullRequests": 154,
         "issues": 0,
         "reviews": 0
       }

@@ -18,6 +18,12 @@ for (const phone of [false, true])
     assertReadable("profile", banner);
   });
 
+for (const phone of [false, true])
+  test(`under my name it says Computer Engineering and nothing else${phone ? ", on a phone" : ""}`, () => {
+    const corner = profileBanner(sample, { phone }).boxes.filter((b) => (phone ? b.y < 140 : b.x < 360 && b.y < 240));
+    assert.deepEqual(corner.map((b) => b.text), ["Zachary", "Stubbs", "Computer Engineering"]);
+  });
+
 test("every project is named beside its block with its own count", () => {
   const { boxes } = profileBanner(sample, {});
   for (const { title, contributions } of sample.projects) {

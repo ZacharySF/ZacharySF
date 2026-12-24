@@ -78,9 +78,9 @@ export function profileBanner({ projects, days }, { phone = false } = {}) {
     h: phone ? 252 : 364,
     palette: "dusk",
     title: "Zachary Stubbs",
-    desc: `Zachary Stubbs. I build close to the hardware. A photo of a graphics chip has eight blocks marked, one per project, glowing by how much I've contributed: ${projects.map((p) => `${p.title} ${p.contributions}`).join(", ")}. Below it, my contributions per day.`,
+    desc: `Zachary Stubbs, Computer Engineering. A photo of a graphics chip has eight blocks marked, one per project, glowing by how much I've contributed: ${projects.map((p) => `${p.title} ${p.contributions}`).join(", ")}. Below it, my contributions per day.`,
   });
-  f.lockup({ mark: "ZacharySF", name: ["Zachary", "Stubbs"], nameSize: phone ? 25 : 46, tag: "I build close to the hardware.", sub: "Electrical & Computer Engineering, Texas A&M", phone });
+  f.lockup({ mark: "ZacharySF", name: ["Zachary", "Stubbs"], nameSize: phone ? 25 : 46, tag: "Computer Engineering", phone });
   if (!phone) chip(f, projects, 494, 22);
   daily(f, days, phone ? { x0: 20, width: 268, floor: 216, tall: 54, phone } : { x0: 48, width: 750, floor: 326, tall: 60 });
   return f;

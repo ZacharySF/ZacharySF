@@ -1,6 +1,6 @@
 <!-- The banner is redrawn every day by scripts/build.mjs. -->
 <p align="center">
-  <picture><source media="(max-width: 600px)" srcset="assets/banner-phone.svg?v=e30d67c4"><img src="assets/banner.svg?v=654535ac" width="100%" alt="Zachary Stubbs. I build close to the hardware. A photo of a graphics chip, drawn in coral, apricot and sky dots, has eight blocks marked, one for each project below, and each glows brighter the more I've contributed to it. Under it, a bar for every day shows how much I contributed."></picture>
+  <picture><source media="(max-width: 600px)" srcset="assets/banner-phone.svg?v=e69962b4"><img src="assets/banner.svg?v=11fa9a3f" width="100%" alt="Zachary Stubbs, Computer Engineering. A photo of a graphics chip, drawn in coral, apricot and sky dots, has eight blocks marked, one for each project below, and each glows brighter the more I've contributed to it. Under it, a bar for every day shows how much I contributed."></picture>
 </p>
 
 <p align="center">

@@ -1,64 +1,31 @@
-// Snapshots the GitHub data that drives the hero (my contributions per project) into assets/gpu-data.json.
-// Usage: GITHUB_TOKEN=<personal token> node scripts/fetch-github.mjs
+// Saves the GitHub data the banner is drawn from, my contributions to each project and per day, in
+// assets/contributions.json. Usage: GITHUB_TOKEN=<personal token> node scripts/fetch-github.mjs
 import { writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { categories } from "./projects.mjs";
+import { projects } from "./projects.mjs";
 
-export const USER = "ZacharySF";
+const USER = "ZacharySF";
+const DAY = 86400_000;
 
-// One entry per marked block on the die photo, in the README's order, so block N is the Nth project.
-// `extra` repos are mirrors or spin-offs counted with it. The photo has 8 blocks; spare ones stay unmarked.
-const PROJECTS = [
-  { slug: "cleanroom" },
-  { slug: "misaos" },
-  { slug: "nixos-config" },
-  { slug: "determine" },
-  { slug: "orion-mesh" },
-  { slug: "ginseng", extra: ["ZacharySF/ginseng-tui"] },
-  { slug: "ichor", extra: ["nunera/Ichor"] },
-  { slug: "rika" },
-];
+const KINDS = ["commitContributionsByRepository", "pullRequestContributionsByRepository", "issueContributionsByRepository", "pullRequestReviewContributionsByRepository"];
 
-const KINDS = {
-  commitContributionsByRepository: "commits",
-  pullRequestContributionsByRepository: "pullRequests",
-  issueContributionsByRepository: "issues",
-  pullRequestReviewContributionsByRepository: "reviews",
-};
-
-/** Sum each contribution kind per repository across several contributionsCollection windows. */
+/** Contributions of every kind per repository, summed over several contributionsCollection windows. */
 export function countByRepo(collections) {
   const counts = new Map();
-  for (const collection of collections) {
-    for (const [field, kind] of Object.entries(KINDS)) {
-      for (const { repository, contributions } of collection[field] ?? []) {
-        const entry = counts.get(repository.nameWithOwner) ?? { commits: 0, pullRequests: 0, issues: 0, reviews: 0 };
-        entry[kind] += contributions.totalCount;
-        counts.set(repository.nameWithOwner, entry);
-      }
-    }
-  }
+  for (const collection of collections)
+    for (const kind of KINDS)
+      for (const { repository, contributions } of collection[kind] ?? []) counts.set(repository.nameWithOwner, (counts.get(repository.nameWithOwner) ?? 0) + contributions.totalCount);
   return counts;
 }
 
-const token = () => {
-  if (!process.env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN is required");
-  return process.env.GITHUB_TOKEN;
-};
-
-async function rest(path) {
-  const res = await fetch(`https://api.github.com/${path}`, {
-    headers: { authorization: `Bearer ${token()}`, accept: "application/vnd.github+json" },
-  });
-  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
-  return res.json();
-}
+/** A contribution calendar as one list of days, oldest first. */
+export const daysOf = (calendar) => calendar.weeks.flatMap((week) => week.contributionDays).map(({ date, contributionCount }) => ({ date, count: contributionCount }));
 
 async function graphql(query, variables) {
+  if (!process.env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN is required");
   const res = await fetch("https://api.github.com/graphql", {
     method: "POST",
-    headers: { authorization: `Bearer ${token()}` },
+    headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}` },
     body: JSON.stringify({ query, variables }),
   });
   const body = await res.json();
@@ -66,46 +33,34 @@ async function graphql(query, variables) {
   return body.data;
 }
 
-const byRepo = (field) => `${field}(maxRepositories: 100) { repository { nameWithOwner } contributions { totalCount } }`;
-const COLLECTION = `query($login: String!, $from: DateTime!, $to: DateTime!) {
-  user(login: $login) { contributionsCollection(from: $from, to: $to) { ${Object.keys(KINDS).map(byRepo).join(" ")} } }
+const YEAR = `query($login: String!, $from: DateTime!, $to: DateTime!) {
+  user(login: $login) { contributionsCollection(from: $from, to: $to) {
+    ${KINDS.map((kind) => `${kind}(maxRepositories: 100) { repository { nameWithOwner } contributions { totalCount } }`).join(" ")}
+  } }
+}`;
+const ACCOUNT = `query($login: String!) {
+  user(login: $login) { createdAt contributionsCollection { contributionCalendar { weeks { contributionDays { date contributionCount } } } } }
 }`;
 
-/** contributionsCollection spans at most one year, so walk the account's lifetime in yearly windows. */
-async function allContributions(createdAt) {
-  const windows = [];
-  const now = Date.now();
-  for (let from = Date.parse(createdAt); from < now; from += 365 * 86400_000) {
-    const to = Math.min(from + 365 * 86400_000 - 1000, now);
-    const data = await graphql(COLLECTION, { login: USER, from: new Date(from).toISOString(), to: new Date(to).toISOString() });
-    windows.push(data.user.contributionsCollection);
-  }
-  return countByRepo(windows);
-}
-
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const projects = new Map(categories.flatMap((c) => c.projects).map((p) => [p.slug, p]));
-  const user = await rest(`users/${USER}`);
-  const counts = await allContributions(user.created_at);
-
-  const zero = { commits: 0, pullRequests: 0, issues: 0, reviews: 0 };
-  const repos = PROJECTS.map(({ slug, extra = [] }) => {
-    const project = projects.get(slug);
-    if (!project) throw new Error(`unknown project slug ${slug}`);
-    const names = [project.repo, ...extra];
-    const breakdown = { ...zero };
-    for (const name of names) for (const [k, v] of Object.entries(counts.get(name) ?? zero)) breakdown[k] += v;
-    const contributions = Object.values(breakdown).reduce((a, b) => a + b, 0);
-    return { title: project.title, repos: names, contributions, breakdown };
-  });
-
+  const { user } = await graphql(ACCOUNT, { login: USER });
+  // A contributionsCollection spans at most a year, so the account's lifetime is walked a year at a time.
+  const years = [];
+  const now = Date.now();
+  for (let from = Date.parse(user.createdAt); from < now; from += 365 * DAY) {
+    const to = Math.min(from + 365 * DAY - 1000, now);
+    const data = await graphql(YEAR, { login: USER, from: new Date(from).toISOString(), to: new Date(to).toISOString() });
+    years.push(data.user.contributionsCollection);
+  }
+  const counts = countByRepo(years);
   const data = {
     user: USER,
-    generatedAt: new Date().toISOString().slice(0, 10),
-    repos,
+    generatedAt: new Date(now).toISOString().slice(0, 10),
+    projects: projects.map(({ title, repo, also = [] }) => ({ title, contributions: [repo, ...also].reduce((sum, name) => sum + (counts.get(name) ?? 0), 0) })),
+    days: daysOf(user.contributionsCollection.contributionCalendar),
   };
-  const out = join(dirname(fileURLToPath(import.meta.url)), "../assets/gpu-data.json");
-  writeFileSync(out, `${JSON.stringify(data, null, 2)}\n`);
-  console.log(`wrote ${out}`);
-  for (const r of repos) console.log(`  ${r.title}: ${r.contributions} ${JSON.stringify(r.breakdown)}`);
+  const day = ({ date, count }) => `    { "date": "${date}", "count": ${count} }`;
+  const json = JSON.stringify({ ...data, days: "DAYS" }, null, 2).replace('"DAYS"', `[\n${data.days.map(day).join(",\n")}\n  ]`);
+  writeFileSync(new URL("../assets/contributions.json", import.meta.url), `${json}\n`);
+  for (const { title, contributions } of data.projects) console.log(`${title}: ${contributions}`);
 }
